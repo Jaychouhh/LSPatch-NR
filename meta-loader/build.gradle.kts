@@ -15,7 +15,7 @@ android {
             proguardFiles("proguard-rules.pro")
         }
     }
-    namespace = "org.lsposed.lspatch.metaloader"
+    namespace = "org.jay.lspatch.metaloader"
 }
 
 androidComponents.onVariants { variant ->

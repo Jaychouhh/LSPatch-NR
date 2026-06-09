@@ -1,4 +1,4 @@
--keep class org.lsposed.lspatch.metaloader.LSPAppComponentFactoryStub {
+-keep class org.jay.lspatch.metaloader.LSPAppComponentFactoryStub {
     public static byte[] dex;
     <init>();
 }

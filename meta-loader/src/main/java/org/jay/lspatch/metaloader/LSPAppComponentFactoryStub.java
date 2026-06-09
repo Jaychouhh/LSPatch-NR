@@ -1,4 +1,4 @@
-package org.lsposed.lspatch.metaloader;
+package org.jay.lspatch.metaloader;
 
 import android.annotation.SuppressLint;
 import android.app.AppComponentFactory;
