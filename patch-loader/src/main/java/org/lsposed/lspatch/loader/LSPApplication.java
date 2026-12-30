@@ -27,6 +27,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.ref.Reference;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -40,6 +41,7 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.zip.ZipFile;
 
+import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import hidden.HiddenApiBridge;
 
@@ -70,39 +72,53 @@ public class LSPApplication {
             XLog.d(TAG, "Skip isolated process");
             return;
         }
-        activityThread = ActivityThread.currentActivityThread();
-        var context = createLoadedApkWithContext();
-        if (context == null) {
-            XLog.e(TAG, "Error when creating context");
-            return;
+        try {
+            activityThread = ActivityThread.currentActivityThread();
+            var context = createLoadedApkWithContext();
+            if (context == null) {
+                XLog.e(TAG, "Error when creating context");
+                return;
+            }
+
+            Log.d(TAG, "Initialize service client");
+            ILSPApplicationService service;
+            if (config.optBoolean("useManager")) {
+                service = new RemoteApplicationService(context);
+            } else {
+                service = new LocalApplicationService(context);
+            }
+
+            disableProfile(context);
+            ClassLoader frameworkLoader = XposedBridge.class.getClassLoader();
+            if (frameworkLoader != null && frameworkLoader.getParent() != null) {
+                try {
+                    frameworkLoader.getParent().loadClass("xposed.dummy.XResourcesSuperClass");
+                    frameworkLoader.getParent().loadClass("xposed.dummy.XTypedArraySuperClass");
+                    XposedBridge.dummyClassLoader = frameworkLoader.getParent();
+                } catch (ClassNotFoundException ignored) {
+                }
+            }
+            Startup.initXposed(false, ActivityThread.currentProcessName(), context.getApplicationInfo().dataDir, service);
+            Startup.bootstrapXposed();
+            // WARN: Since it uses `XResource`, the following class should not be initialized
+            // before forkPostCommon is invoke. Otherwise, you will get failure of XResources
+            Log.i(TAG, "Load modules");
+            LSPLoader.initModules(appLoadedApk);
+            Log.i(TAG, "Modules initialized");
+
+            if (!noRedirect) {
+                switchAllClassLoader();
+            }
+
+            // NOTE: LSPatch-NR removes built-in signature bypass entirely.
+            // Use external resigning / signature-bypass tools (e.g. MT/NP manager)
+            // before or after LSPatch-NR if the target app verifies its signature.
+
+            Log.i(TAG, "LSPatch-NR bootstrap completed (noRedirect=" + noRedirect + ")");
+        } catch (Throwable t) {
+            Log.e(TAG, "LSPatch-NR bootstrap failed", t);
+            throw t;
         }
-
-        Log.d(TAG, "Initialize service client");
-        ILSPApplicationService service;
-        if (config.optBoolean("useManager")) {
-            service = new RemoteApplicationService(context);
-        } else {
-            service = new LocalApplicationService(context);
-        }
-
-        disableProfile(context);
-        Startup.initXposed(false, ActivityThread.currentProcessName(), context.getApplicationInfo().dataDir, service);
-        Startup.bootstrapXposed();
-        // WARN: Since it uses `XResource`, the following class should not be initialized
-        // before forkPostCommon is invoke. Otherwise, you will get failure of XResources
-        Log.i(TAG, "Load modules");
-        LSPLoader.initModules(appLoadedApk);
-        Log.i(TAG, "Modules initialized");
-
-        if (!noRedirect) {
-            switchAllClassLoader();
-        }
-
-        // NOTE: LSPatch-NR removes built-in signature bypass entirely.
-        // Use external resigning / signature-bypass tools (e.g. MT/NP manager)
-        // before or after LSPatch-NR if the target app verifies its signature.
-
-        Log.i(TAG, "LSPatch-NR bootstrap completed (noRedirect=" + noRedirect + ")");
     }
 
     private static Context createLoadedApkWithContext() {
@@ -112,7 +128,22 @@ public class LSPApplication {
             stubLoadedApk = (LoadedApk) XposedHelpers.getObjectField(mBoundApplication, "info");
             var appInfo = (ApplicationInfo) XposedHelpers.getObjectField(mBoundApplication, "appInfo");
             var compatInfo = (CompatibilityInfo) XposedHelpers.getObjectField(mBoundApplication, "compatInfo");
-            var baseClassLoader = stubLoadedApk.getClassLoader();
+            var stubFactory = Class.forName(
+                    "org.jay.lspatch.metaloader.LSPAppComponentFactoryStub",
+                    false,
+                    LSPApplication.class.getClassLoader());
+            var baseClassLoader = stubFactory.getClassLoader();
+
+            if (stubLoadedApk == null) {
+                var mPackages = (Map<?, ?>) XposedHelpers.getObjectField(activityThread, "mPackages");
+                var holder = mPackages.get(appInfo.packageName);
+                var candidate = holder instanceof Reference<?> ? ((Reference<?>) holder).get() : holder;
+                if (!(candidate instanceof LoadedApk)) {
+                    throw new IllegalStateException("Stub LoadedApk is not available for " + appInfo.packageName);
+                }
+                stubLoadedApk = (LoadedApk) candidate;
+                Log.i(TAG, "Recovered stub LoadedApk during early class-loader initialization");
+            }
 
             try (var is = baseClassLoader.getResourceAsStream(CONFIG_ASSET_PATH)) {
                 BufferedReader streamReader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));

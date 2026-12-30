@@ -131,6 +131,8 @@ fun Project.configureBaseExtension() {
                         "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
                         "-DVERSION_CODE=$verCode",
                         "-DVERSION_NAME=$verName",
+                        "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384",
+                        "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-z,max-page-size=16384",
                     )
                 }
             }
