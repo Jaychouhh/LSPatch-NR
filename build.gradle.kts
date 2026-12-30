@@ -129,6 +129,8 @@ fun Project.configureBaseExtension() {
                     cFlags("-std=c18", *flags)
                     arguments(
                         "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+                        "-DCMAKE_CXX_MODULE_STD=OFF",
+                        "-DFMT_MODULE=OFF",
                         "-DVERSION_CODE=$verCode",
                         "-DVERSION_NAME=$verName",
                         "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384",

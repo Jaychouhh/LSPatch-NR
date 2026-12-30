@@ -59,7 +59,9 @@ jobs:
       run: echo "commit=$(echo ${{ github.sha }} | cut -c-7)" > $GITHUB_ENV
 
     - name: Build with Gradle
+      shell: bash
       run: |
+        set -o pipefail
         {
           echo 'org.gradle.parallel=true'
           echo 'org.gradle.jvmargs=-Xmx2048m'
