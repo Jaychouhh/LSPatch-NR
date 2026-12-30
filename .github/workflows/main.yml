@@ -51,9 +51,16 @@ jobs:
       with:
         version: 1.12.0
 
+    - name: Setup CMake
+      uses: jwlawson/actions-setup-cmake@v2
+      with:
+        cmake-version: '3.31.6'
+
     - name: Remove Android's cmake
       shell: bash
-      run: rm -rf $ANDROID_HOME/cmake
+      run: |
+        rm -rf $ANDROID_HOME/cmake
+        cmake --version
 
     - name: Set short commit id
       run: echo "commit=$(echo ${{ github.sha }} | cut -c-7)" > $GITHUB_ENV
